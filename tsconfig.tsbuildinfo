@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/game/format.ts","./src/game/logic.ts","./src/game/persist.ts","./src/game/reducer.ts","./src/game/state.ts"],"errors":true,"version":"5.9.3"}
