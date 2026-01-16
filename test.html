@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>测试页面</title>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 50px;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .container {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        h1 { color: #fbbf24; }
+        button {
+            background: #60a5fa;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 10px;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+        button:hover {
+            background: #3b82f6;
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 修真放置游戏</h1>
+        <p>测试页面 - 如果你能看到这个页面，说明服务器运行正常</p>
+        <div>
+            <button onclick="window.open('http://localhost:5173', '_blank')">打开游戏</button>
+            <button onclick="testBasicJS()">测试JavaScript</button>
+        </div>
+        <div id="result" style="margin-top: 20px;"></div>
+    </div>
+
+    <script>
+        function testBasicJS() {
+            document.getElementById('result').innerHTML = 
+                '<span style="color: #22c55e;">✅ JavaScript 运行正常</span><br>' +
+                '<span style="color: #fbbf24;">📱 浏览器: ' + navigator.userAgent + '</span>';
+        }
+        
+        // 自动检测
+        window.onload = function() {
+            document.getElementById('result').innerHTML = 
+                '<span style="color: #34d399;">✅ 页面加载完成</span>';
+        };
+    </script>
+</body>
+</html>

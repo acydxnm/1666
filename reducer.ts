@@ -2,6 +2,9 @@ import { computeDerived, doAdventure, doBreakthrough, learnManual, rerollRoot, t
 import { importSaveString } from './persist';
 import { defaultState, type GameState } from './state';
 import { getAudioManager } from './audio-manager';
+import { generatePills } from './pills-data';
+import { generateEquipment } from './equipment-data-expanded';
+import { generateActivities } from './activities-data-expanded';
 
 
 export type GameAction =
@@ -15,10 +18,14 @@ export type GameAction =
   | { type: 'ADVENTURE' }
   | { type: 'USE_PILL'; pillId: string }
   | { type: 'EQUIP_ITEM'; equipmentId: string }
+  | { type: 'UNEQUIP_ITEM'; equipmentId: string }
+  | { type: 'BUY_PILL'; pillId: string }
+  | { type: 'BUY_EQUIPMENT'; equipmentId: string }
   | { type: 'TOGGLE_PET'; petId: string }
   | { type: 'LEARN_SECRET_MANUAL'; manualId: string }
   | { type: 'EXPLORE_DUNGEON'; dungeonId: string }
   | { type: 'CLAIM_ACTIVITY'; activityId: string }
+  | { type: 'CLAIM_ACTIVITY_REWARD'; activityId: string }
   | { type: 'UPDATE_PLAYER_NAME'; name: string }
   | { type: 'UPDATE_AVATAR_STYLE'; style: string }
   | { type: 'GM_ADD_RESOURCE'; resource: 'lingshi' | 'shengwang' | 'xiuwei' | 'yearsCultivated'; amount: number }
@@ -69,24 +76,24 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
   
   switch (action.type) {
     case 'TICK':
-      return computeDerived(tick(state, action.nowMs));
+      return computeFinalStats(computeDerived(tick(state, action.nowMs)));
     case 'BREAKTHROUGH':
       // 播放突破音效和胜利背景音乐
       audioManager?.playSound('success-2');
       audioManager?.playBackgroundMusic('theme-victory');
-      return computeDerived(doBreakthrough(state));
+      return computeFinalStats(computeDerived(doBreakthrough(state)));
     case 'RESET':
-      return computeDerived(defaultState());
+      return computeFinalStats(computeDerived(defaultState()));
     case 'IMPORT_SAVE': {
       const imported = importSaveString(action.saveText);
-      if (!imported) return computeDerived({ ...state, logs: pushLog(state, '存档格式不正确，导入失败。') });
+      if (!imported) return computeFinalStats(computeDerived({ ...state, logs: pushLog(state, '存档格式不正确，导入失败。') }));
 
       // 导入后立即重新计算派生属性，并留一条提示。
       const withLog: GameState = {
         ...imported,
         logs: pushLog(imported, '你已导入存档。')
       };
-      return computeDerived(withLog);
+      return computeFinalStats(computeDerived(withLog));
     }
     case 'CLAIM_STARTER': {
       const next = { ...state };
@@ -110,12 +117,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         count: 6
       });
       next.logs = pushLog(next, '你领取了新手补给，行囊稍显充实。');
-      return computeDerived(next);
+      return computeFinalStats(computeDerived(next));
     }
     case 'REROLL_ROOT':
       // 播放音效
       audioManager?.playSoundByCategory('success');
-      return computeDerived(rerollRoot(state));
+      return computeFinalStats(computeDerived(rerollRoot(state)));
     case 'CHANGE_SPIRITUAL_ROOT': {
       const root = state.spiritualRoots.find(r => r.id === action.rootId);
       if (!root || !root.unlocked || state.lingshi < root.cost) return state;
@@ -130,12 +137,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       );
       next.currentSpiritualRoot = action.rootId;
       next.logs = pushLog(next, `更换了灵根：${root.name}`);
-      return computeDerived(next);
+      return computeFinalStats(computeDerived(next));
     }
     case 'LEARN_MANUAL':
       // 播放学习音效
       audioManager?.playSoundByCategory('success');
-      return computeDerived(learnManual(state, action.manualId));
+      return computeFinalStats(computeDerived(learnManual(state, action.manualId)));
     case 'LEARN_CULTIVATION_METHOD': {
       const method = state.cultivationMethods.find(m => m.id === action.methodId);
       if (!method || method.learned || state.lingshi < method.cost) return state;
@@ -149,13 +156,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         m.id === action.methodId ? { ...m, learned: true } : m
       );
       next.logs = pushLog(next, `学会了功法：${method.name}`);
-      return computeDerived(next);
+      return computeFinalStats(computeDerived(next));
     }
     case 'ADVENTURE':
       // 播放战斗音效和战斗背景音乐
       audioManager?.playSoundByCategory('battle');
       audioManager?.playBackgroundMusic('theme-battle');
-      return computeDerived(doAdventure(state));
+      return computeFinalStats(computeDerived(doAdventure(state)));
     case 'USE_PILL': {
       const pill = state.pills.find(p => p.id === action.pillId);
       if (!pill || pill.count <= 0) return state;
@@ -168,53 +175,83 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       next.pills[pillIndex] = { ...pill, count: pill.count - 1 };
       
       // 应用丹药效果
-      switch (pill.effectType) {
-        case 'xiuwei':
-          next.xiuwei += pill.effectValue;
-          next.logs = pushLog(next, `使用了${pill.name}，修为+${pill.effectValue}`);
-          break;
-        case 'efficiency':
-          // 临时效果，这里简化处理
-          next.logs = pushLog(next, `使用了${pill.name}，修炼效率临时提升`);
-          break;
-        case 'root':
-          next.logs = pushLog(next, `使用了${pill.name}，灵根品质提升`);
-          // 这里可以添加灵根提升逻辑
-          break;
-        case 'breakthrough':
-          next.logs = pushLog(next, `使用了${pill.name}，突破成功率提升`);
-          // 这里可以添加突破加成逻辑
-          break;
+      if (pill.effect?.xiuwei) {
+        next.xiuwei += pill.effect.xiuwei;
+        next.logs = pushLog(next, `使用了${pill.name}，修为+${pill.effect.xiuwei}`);
+      }
+      if (pill.effect?.health) {
+        next.baseStats.health += pill.effect.health;
+        next.logs = pushLog(next, `使用了${pill.name}，生命+${pill.effect.health}`);
+      }
+      if (pill.effect?.attack) {
+        next.baseStats.attack += pill.effect.attack;
+        next.logs = pushLog(next, `使用了${pill.name}，攻击+${pill.effect.attack}`);
+      }
+      if (pill.effect?.defense) {
+        next.baseStats.defense += pill.effect.defense;
+        next.logs = pushLog(next, `使用了${pill.name}，防御+${pill.effect.defense}`);
+      }
+      if (pill.effect?.crit) {
+        next.baseStats.crit += pill.effect.crit;
+        next.logs = pushLog(next, `使用了${pill.name}，暴击+${pill.effect.crit}`);
+      }
+      if (pill.effect?.lifesteal) {
+        next.baseStats.lifesteal += pill.effect.lifesteal;
+        next.logs = pushLog(next, `使用了${pill.name}，吸血+${pill.effect.lifesteal}`);
+      }
+      if (pill.effect?.combo) {
+        next.baseStats.combo += pill.effect.combo;
+        next.logs = pushLog(next, `使用了${pill.name}，连击+${pill.effect.combo}`);
+      }
+      
+      // 临时效果（效率等）
+      if (pill.effect?.efficiency) {
+        next.logs = pushLog(next, `使用了${pill.name}，修炼效率临时提升`);
       }
       
       return computeDerived(next);
     }
     case 'EQUIP_ITEM': {
-      const equipment = state.equipment.find(e => e.id === action.equipmentId);
-      if (!equipment || equipment.equipped) return state;
+      const inventoryItem = state.inventory.find(item => item.id === action.equipmentId);
+      if (!inventoryItem) return state;
+      
+      // 从装备数据中获取完整信息
+      const equipmentData = generateEquipment().find(e => e.id === action.equipmentId);
+      if (!equipmentData) return state;
       
       const next = { ...state };
       
-      // 先卸下同类型的装备
-      next.equipment = next.equipment.map(item => {
-        if (item.type === equipment.type && item.equipped) {
-          return { ...item, equipped: false };
-        }
-        if (item.id === action.equipmentId) {
-          return { ...item, equipped: true };
-        }
-        return item;
-      });
+      // 检查背包中是否有该装备
+      const existingEquip = next.equipment.find(e => e.id === action.equipmentId);
+      if (existingEquip) {
+        // 先卸下同类型的装备
+        next.equipment = next.equipment.map(item => {
+          if (item.type === equipmentData.type && item.equipped) {
+            return { ...item, equipped: false };
+          }
+          if (item.id === action.equipmentId) {
+            return { ...item, equipped: true };
+          }
+          return item;
+        });
+      } else {
+        // 如果装备不在equipment数组中，添加进去
+        next.equipment.push({
+          ...equipmentData,
+          id: action.equipmentId,
+          equipped: true
+        });
+        
+        // 卸下同类型的其他装备
+        next.equipment = next.equipment.map(item => {
+          if (item.type === equipmentData.type && item.id !== action.equipmentId) {
+            return { ...item, equipped: false };
+          }
+          return item;
+        });
+      }
       
-      // 更新当前装备
-      next.equippedItems = { ...next.equippedItems };
-      if (equipment.type === 'weapon') next.equippedItems.weapon = equipment.id;
-      if (equipment.type === 'armor') next.equippedItems.armor = equipment.id;
-      if (equipment.type === 'accessory') next.equippedItems.accessory = equipment.id;
-      if (equipment.type === 'ring') next.equippedItems.ring = equipment.id;
-      if (equipment.type === 'necklace') next.equippedItems.necklace = equipment.id;
-      
-      next.logs = pushLog(next, `装备了${equipment.name}`);
+      next.logs = pushLog(next, `装备了${equipmentData.name}`);
       return computeDerived(next);
     }
     case 'TOGGLE_PET': {
@@ -292,6 +329,83 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const next = { ...state };
       const activityIndex = next.activities.findIndex(a => a.id === action.activityId);
       next.activities[activityIndex] = { ...activity, claimed: true };
+      
+      // 给予奖励
+      if (activity.rewards.lingshi) next.lingshi += activity.rewards.lingshi;
+      if (activity.rewards.shengwang) next.shengwang += activity.rewards.shengwang;
+      
+      next.logs = pushLog(next, `领取了活动${activity.name}的奖励`);
+      return computeDerived(next);
+    }
+    case 'BUY_PILL': {
+      const pills = generatePills();
+      const pill = pills.find(p => p.id === action.pillId);
+      if (!pill || state.lingshi < pill.cost) return state;
+      
+      const next = { ...state };
+      next.lingshi -= pill.cost;
+      
+      // 添加到背包
+      const existingItem = next.inventory.find(item => item.id === action.pillId);
+      if (existingItem) {
+        existingItem.count += 1;
+      } else {
+        next.inventory.push({
+          id: action.pillId,
+          name: pill.name,
+          desc: pill.desc,
+          count: 1
+        });
+      }
+      
+      next.logs = pushLog(next, `购买了${pill.name}`);
+      return computeDerived(next);
+    }
+    case 'BUY_EQUIPMENT': {
+      const equipment = generateEquipment();
+      const equip = equipment.find(e => e.id === action.equipmentId);
+      if (!equip || state.lingshi < equip.cost) return state;
+      
+      const next = { ...state };
+      next.lingshi -= equip.cost;
+      
+      // 添加到背包
+      const existingItem = next.inventory.find(item => item.id === action.equipmentId);
+      if (existingItem) {
+        existingItem.count += 1;
+      } else {
+        next.inventory.push({
+          id: action.equipmentId,
+          name: equip.name,
+          desc: equip.desc,
+          count: 1
+        });
+      }
+      
+      next.logs = pushLog(next, `购买了${equip.name}`);
+      return computeDerived(next);
+    }
+    case 'UNEQUIP_ITEM': {
+      const next = { ...state };
+      
+      // 从equipment数组中设置equipped为false
+      const equipIndex = next.equipment.findIndex(e => e.id === action.equipmentId);
+      if (equipIndex !== -1) {
+        next.equipment[equipIndex] = { ...next.equipment[equipIndex], equipped: false };
+        
+        // 获取装备名称用于日志
+        const equipName = next.equipment[equipIndex].name;
+        next.logs = pushLog(next, `卸下了${equipName}`);
+      }
+      
+      return computeDerived(next);
+    }
+    case 'CLAIM_ACTIVITY_REWARD': {
+      const activities = generateActivities();
+      const activity = activities.find(a => a.id === action.activityId);
+      if (!activity) return state;
+      
+      const next = { ...state };
       
       // 给予奖励
       if (activity.rewards.lingshi) next.lingshi += activity.rewards.lingshi;
@@ -752,4 +866,82 @@ function mergePill(pills: GameState['pills'], newPill: GameState['pills'][number
   const next = pills.slice();
   next[idx] = { ...next[idx], count: next[idx].count + newPill.count };
   return next;
+}
+
+// 计算最终战斗属性
+function computeFinalStats(state: GameState): GameState {
+  const finalStats = { ...state.baseStats };
+  
+  // 装备加成
+  state.equipment.forEach(equip => {
+    if (equip.equipped) {
+      if (equip.stats.attack) finalStats.attack += equip.stats.attack;
+      if (equip.stats.defense) finalStats.defense += equip.stats.defense;
+      if (equip.stats.dodge) finalStats.dodge += equip.stats.dodge;
+      if (equip.stats.lifesteal) finalStats.lifesteal += equip.stats.lifesteal;
+      if (equip.stats.combo) finalStats.combo += equip.stats.combo;
+      if (equip.stats.antiCombo) finalStats.antiCombo += equip.stats.antiCombo;
+      if (equip.stats.antiLifesteal) finalStats.antiLifesteal += equip.stats.antiLifesteal;
+      if (equip.stats.crit) finalStats.crit += equip.stats.crit;
+      if (equip.stats.antiCrit) finalStats.antiCrit += equip.stats.antiCrit;
+      if (equip.stats.critDamage) finalStats.critDamage += equip.stats.critDamage;
+      if (equip.stats.health) finalStats.health += equip.stats.health;
+      if (equip.stats.speed) finalStats.speed += equip.stats.speed;
+      if (equip.stats.accuracy) finalStats.accuracy += equip.stats.accuracy;
+    }
+  });
+
+  // 活跃宠物加成
+  state.pets.forEach(pet => {
+    if (pet.active) {
+      if (pet.bonus.attack) finalStats.attack += pet.bonus.attack;
+      if (pet.bonus.defense) finalStats.defense += pet.bonus.defense;
+      if (pet.bonus.dodge) finalStats.dodge += pet.bonus.dodge;
+      if (pet.bonus.lifesteal) finalStats.lifesteal += pet.bonus.lifesteal;
+      if (pet.bonus.combo) finalStats.combo += pet.bonus.combo;
+      if (pet.bonus.antiCombo) finalStats.antiCombo += pet.bonus.antiCombo;
+      if (pet.bonus.antiLifesteal) finalStats.antiLifesteal += pet.bonus.antiLifesteal;
+      if (pet.bonus.crit) finalStats.crit += pet.bonus.crit;
+      if (pet.bonus.antiCrit) finalStats.antiCrit += pet.bonus.antiCrit;
+      if (pet.bonus.critDamage) finalStats.critDamage += pet.bonus.critDamage;
+      if (pet.bonus.health) finalStats.health += pet.bonus.health;
+      if (pet.bonus.speed) finalStats.speed += pet.bonus.speed;
+      if (pet.bonus.accuracy) finalStats.accuracy += pet.bonus.accuracy;
+    }
+  });
+
+  // 功法加成
+  state.cultivationMethods.forEach(method => {
+    if (method.learned && method.combatBonus) {
+      if (method.combatBonus.attack) finalStats.attack += method.combatBonus.attack;
+      if (method.combatBonus.defense) finalStats.defense += method.combatBonus.defense;
+      if (method.combatBonus.dodge) finalStats.dodge += method.combatBonus.dodge;
+      if (method.combatBonus.lifesteal) finalStats.lifesteal += method.combatBonus.lifesteal;
+      if (method.combatBonus.combo) finalStats.combo += method.combatBonus.combo;
+      if (method.combatBonus.antiCombo) finalStats.antiCombo += method.combatBonus.antiCombo;
+      if (method.combatBonus.antiLifesteal) finalStats.antiLifesteal += method.combatBonus.antiLifesteal;
+      if (method.combatBonus.crit) finalStats.crit += method.combatBonus.crit;
+      if (method.combatBonus.antiCrit) finalStats.antiCrit += method.combatBonus.antiCrit;
+      if (method.combatBonus.critDamage) finalStats.critDamage += method.combatBonus.critDamage;
+      if (method.combatBonus.health) finalStats.health += method.combatBonus.health;
+      if (method.combatBonus.speed) finalStats.speed += method.combatBonus.speed;
+      if (method.combatBonus.accuracy) finalStats.accuracy += method.combatBonus.accuracy;
+    }
+  });
+
+  // 确保数值在合理范围内
+  finalStats.dodge = Math.min(0.95, Math.max(0, finalStats.dodge));
+  finalStats.lifesteal = Math.min(0.9, Math.max(0, finalStats.lifesteal));
+  finalStats.combo = Math.min(0.8, Math.max(0, finalStats.combo));
+  finalStats.antiCombo = Math.min(0.8, Math.max(0, finalStats.antiCombo));
+  finalStats.antiLifesteal = Math.min(0.8, Math.max(0, finalStats.antiLifesteal));
+  finalStats.crit = Math.min(0.95, Math.max(0, finalStats.crit));
+  finalStats.antiCrit = Math.min(0.8, Math.max(0, finalStats.antiCrit));
+  finalStats.accuracy = Math.min(1.0, Math.max(0.1, finalStats.accuracy));
+  finalStats.critDamage = Math.max(1.0, finalStats.critDamage);
+  
+  // 更新最大生命值
+  finalStats.maxHealth = finalStats.health;
+
+  return { ...state, finalStats };
 }

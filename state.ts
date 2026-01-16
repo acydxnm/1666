@@ -78,6 +78,22 @@ export type CultivationMethod = {
   cost: number;
   unlocked: boolean;
   learned: boolean;
+  // 新增战斗属性
+  combatBonus?: {
+    attack?: number;
+    defense?: number;
+    dodge?: number;
+    lifesteal?: number;
+    combo?: number;
+    antiCombo?: number;
+    antiLifesteal?: number;
+    crit?: number;
+    antiCrit?: number;
+    critDamage?: number;
+    health?: number;
+    speed?: number;
+    accuracy?: number;
+  };
 };
 
 // 洞府系统
@@ -182,6 +198,20 @@ export type Equipment = {
     xiuweiBonus?: number;
     efficiencyBonus?: number;
     breakthroughBonus?: number;
+    // 新增战斗属性
+    attack?: number;
+    defense?: number;
+    dodge?: number;
+    lifesteal?: number;
+    combo?: number;
+    antiCombo?: number;
+    antiLifesteal?: number;
+    crit?: number;
+    antiCrit?: number;
+    critDamage?: number;
+    health?: number;
+    speed?: number;
+    accuracy?: number;
   };
   equipped: boolean;
   count: number;
@@ -200,6 +230,20 @@ export type Pet = {
   bonus: {
     efficiencyBonus: number;
     adventureBonus: number;
+    // 新增战斗属性
+    attack?: number;
+    defense?: number;
+    dodge?: number;
+    lifesteal?: number;
+    combo?: number;
+    antiCombo?: number;
+    antiLifesteal?: number;
+    crit?: number;
+    antiCrit?: number;
+    critDamage?: number;
+    health?: number;
+    speed?: number;
+    accuracy?: number;
   };
   active: boolean; // 是否激活
 };
@@ -348,6 +392,24 @@ export type Dungeon = {
   clearCount: number;
 };
 
+// 战斗属性系统
+export type CombatStats = {
+  attack: number;        // 攻击力
+  defense: number;       // 防御力
+  dodge: number;         // 闪避率 (0-1)
+  lifesteal: number;    // 吸血率 (0-1)
+  combo: number;         // 连击率 (0-1)
+  antiCombo: number;     // 反连击率 (0-1)
+  antiLifesteal: number; // 反吸血率 (0-1)
+  crit: number;          // 暴击率 (0-1)
+  antiCrit: number;      // 反暴击率 (0-1)
+  critDamage: number;    // 暴击伤害倍率
+  health: number;        // 生命值
+  maxHealth: number;     // 最大生命值
+  speed: number;        // 攻击速度
+  accuracy: number;      // 命中率 (0-1)
+};
+
 export type GameState = {
   saveVersion: number;
 
@@ -370,6 +432,12 @@ export type GameState = {
   // 境界
   realms: Realm[];
   realmIndex: number;
+
+  // 基础战斗属性
+  baseStats: CombatStats;
+  
+  // 最终战斗属性（包含所有加成）
+  finalStats: CombatStats;
 
   // 灵根
   roots: Root[];
@@ -484,70 +552,136 @@ export function defaultState(nowMs = Date.now()): GameState {
     xiuwei: 0,
     lastTickAtMs: nowMs,
 
+    // 基础战斗属性
+    baseStats: {
+      attack: 100,
+      defense: 50,
+      dodge: 0.1,      // 10%闪避
+      lifesteal: 0.05, // 5%吸血
+      combo: 0.08,     // 8%连击
+      antiCombo: 0.05,  // 5%反连击
+      antiLifesteal: 0.05, // 5%反吸血
+      crit: 0.15,      // 15%暴击
+      antiCrit: 0.1,   // 10%反暴击
+      critDamage: 2.0,  // 2倍暴击伤害
+      health: 1000,
+      maxHealth: 1000,
+      speed: 1.0,
+      accuracy: 0.9    // 90%命中
+    },
+
+    // 最终战斗属性（初始化时与基础相同）
+    finalStats: {
+      attack: 100,
+      defense: 50,
+      dodge: 0.1,
+      lifesteal: 0.05,
+      combo: 0.08,
+      antiCombo: 0.05,
+      antiLifesteal: 0.05,
+      crit: 0.15,
+      antiCrit: 0.1,
+      critDamage: 2.0,
+      health: 1000,
+      maxHealth: 1000,
+      speed: 1.0,
+      accuracy: 0.9
+    },
+
     realms: [
-      // 炼气期 - 9层小境界
+      // 炼气期 - 10层小境界
       { id: 'qi1', name: '炼气·一层', needXiuwei: 0 },
-      { id: 'qi2', name: '炼气·二层', needXiuwei: 800 },
-      { id: 'qi3', name: '炼气·三层', needXiuwei: 2000 },
-      { id: 'qi4', name: '炼气·四层', needXiuwei: 3500 },
-      { id: 'qi5', name: '炼气·五层', needXiuwei: 5500 },
-      { id: 'qi6', name: '炼气·六层', needXiuwei: 8000 },
-      { id: 'qi7', name: '炼气·七层', needXiuwei: 11000 },
-      { id: 'qi8', name: '炼气·八层', needXiuwei: 15000 },
-      { id: 'qi9', name: '炼气·九层', needXiuwei: 20000 },
+      { id: 'qi2', name: '炼气·二层', needXiuwei: 700 },
+      { id: 'qi3', name: '炼气·三层', needXiuwei: 1800 },
+      { id: 'qi4', name: '炼气·四层', needXiuwei: 3200 },
+      { id: 'qi5', name: '炼气·五层', needXiuwei: 5000 },
+      { id: 'qi6', name: '炼气·六层', needXiuwei: 7500 },
+      { id: 'qi7', name: '炼气·七层', needXiuwei: 10500 },
+      { id: 'qi8', name: '炼气·八层', needXiuwei: 14000 },
+      { id: 'qi9', name: '炼气·九层', needXiuwei: 18000 },
+      { id: 'qi10', name: '炼气·十层', needXiuwei: 23000 },
       
-      // 筑基期 - 9层小境界
-      { id: 'zhuji1', name: '筑基·初期', needXiuwei: 28000 },
+      // 筑基期 - 10层小境界
+      { id: 'zhuji1', name: '筑基·一层', needXiuwei: 30000 },
       { id: 'zhuji2', name: '筑基·二层', needXiuwei: 38000 },
-      { id: 'zhuji3', name: '筑基·三层', needXiuwei: 50000 },
-      { id: 'zhuji4', name: '筑基·中期', needXiuwei: 65000 },
-      { id: 'zhuji5', name: '筑基·五层', needXiuwei: 82000 },
-      { id: 'zhuji6', name: '筑基·六层', needXiuwei: 102000 },
-      { id: 'zhuji7', name: '筑基·七层', needXiuwei: 125000 },
-      { id: 'zhuji8', name: '筑基·八层', needXiuwei: 151000 },
-      { id: 'zhuji9', name: '筑基·后期', needXiuwei: 180000 },
+      { id: 'zhuji3', name: '筑基·三层', needXiuwei: 47000 },
+      { id: 'zhuji4', name: '筑基·四层', needXiuwei: 58000 },
+      { id: 'zhuji5', name: '筑基·五层', needXiuwei: 70000 },
+      { id: 'zhuji6', name: '筑基·六层', needXiuwei: 85000 },
+      { id: 'zhuji7', name: '筑基·七层', needXiuwei: 102000 },
+      { id: 'zhuji8', name: '筑基·八层', needXiuwei: 122000 },
+      { id: 'zhuji9', name: '筑基·九层', needXiuwei: 145000 },
+      { id: 'zhuji10', name: '筑基·十层', needXiuwei: 170000 },
       
-      // 金丹期 - 9层小境界
-      { id: 'jindan1', name: '金丹·初期', needXiuwei: 220000 },
-      { id: 'jindan2', name: '金丹·二层', needXiuwei: 270000 },
-      { id: 'jindan3', name: '金丹·三层', needXiuwei: 330000 },
-      { id: 'jindan4', name: '金丹·中期', needXiuwei: 400000 },
-      { id: 'jindan5', name: '金丹·五层', needXiuwei: 480000 },
-      { id: 'jindan6', name: '金丹·六层', needXiuwei: 570000 },
-      { id: 'jindan7', name: '金丹·七层', needXiuwei: 670000 },
-      { id: 'jindan8', name: '金丹·八层', needXiuwei: 780000 },
-      { id: 'jindan9', name: '金丹·大圆满', needXiuwei: 900000 },
+      // 金丹期 - 10层小境界
+      { id: 'jindan1', name: '金丹·一层', needXiuwei: 200000 },
+      { id: 'jindan2', name: '金丹·二层', needXiuwei: 240000 },
+      { id: 'jindan3', name: '金丹·三层', needXiuwei: 290000 },
+      { id: 'jindan4', name: '金丹·四层', needXiuwei: 350000 },
+      { id: 'jindan5', name: '金丹·五层', needXiuwei: 420000 },
+      { id: 'jindan6', name: '金丹·六层', needXiuwei: 500000 },
+      { id: 'jindan7', name: '金丹·七层', needXiuwei: 590000 },
+      { id: 'jindan8', name: '金丹·八层', needXiuwei: 690000 },
+      { id: 'jindan9', name: '金丹·九层', needXiuwei: 800000 },
+      { id: 'jindan10', name: '金丹·十层', needXiuwei: 920000 },
       
-      // 元婴期 - 9层小境界
-      { id: 'yuanying1', name: '元婴·初期', needXiuwei: 1100000 },
-      { id: 'yuanying2', name: '元婴·二层', needXiuwei: 1350000 },
-      { id: 'yuanying3', name: '元婴·三层', needXiuwei: 1650000 },
-      { id: 'yuanying4', name: '元婴·中期', needXiuwei: 2000000 },
-      { id: 'yuanying5', name: '元婴·五层', needXiuwei: 2400000 },
-      { id: 'yuanying6', name: '元婴·六层', needXiuwei: 2850000 },
-      { id: 'yuanying7', name: '元婴·七层', needXiuwei: 3350000 },
-      { id: 'yuanying8', name: '元婴·八层', needXiuwei: 3900000 },
-      { id: 'yuanying9', name: '元婴·大圆满', needXiuwei: 4500000 },
+      // 元婴期 - 10层小境界
+      { id: 'yuanying1', name: '元婴·一层', needXiuwei: 1100000 },
+      { id: 'yuanying2', name: '元婴·二层', needXiuwei: 1300000 },
+      { id: 'yuanying3', name: '元婴·三层', needXiuwei: 1550000 },
+      { id: 'yuanying4', name: '元婴·四层', needXiuwei: 1850000 },
+      { id: 'yuanying5', name: '元婴·五层', needXiuwei: 2200000 },
+      { id: 'yuanying6', name: '元婴·六层', needXiuwei: 2600000 },
+      { id: 'yuanying7', name: '元婴·七层', needXiuwei: 3050000 },
+      { id: 'yuanying8', name: '元婴·八层', needXiuwei: 3550000 },
+      { id: 'yuanying9', name: '元婴·九层', needXiuwei: 4100000 },
+      { id: 'yuanying10', name: '元婴·十层', needXiuwei: 4700000 },
       
-      // 化神期 - 9层小境界
-      { id: 'huashen1', name: '化神·初期', needXiuwei: 5500000 },
-      { id: 'huashen2', name: '化神·二层', needXiuwei: 6600000 },
-      { id: 'huashen3', name: '化神·三层', needXiuwei: 7800000 },
-      { id: 'huashen4', name: '化神·中期', needXiuwei: 9100000 },
-      { id: 'huashen5', name: '化神·五层', needXiuwei: 10500000 },
-      { id: 'huashen6', name: '化神·六层', needXiuwei: 12000000 },
-      { id: 'huashen7', name: '化神·七层', needXiuwei: 13600000 },
-      { id: 'huashen8', name: '化神·八层', needXiuwei: 15300000 },
-      { id: 'huashen9', name: '化神·大圆满', needXiuwei: 17100000 },
+      // 化神期 - 10层小境界
+      { id: 'huashen1', name: '化神·一层', needXiuwei: 5400000 },
+      { id: 'huashen2', name: '化神·二层', needXiuwei: 6200000 },
+      { id: 'huashen3', name: '化神·三层', needXiuwei: 7100000 },
+      { id: 'huashen4', name: '化神·四层', needXiuwei: 8100000 },
+      { id: 'huashen5', name: '化神·五层', needXiuwei: 9200000 },
+      { id: 'huashen6', name: '化神·六层', needXiuwei: 10400000 },
+      { id: 'huashen7', name: '化神·七层', needXiuwei: 11700000 },
+      { id: 'huashen8', name: '化神·八层', needXiuwei: 13100000 },
+      { id: 'huashen9', name: '化神·九层', needXiuwei: 14600000 },
+      { id: 'huashen10', name: '化神·十层', needXiuwei: 16200000 },
       
-      // 更高境界
-      { id: 'lianxu', name: '炼虚期', needXiuwei: 20000000 },
-      { id: 'heti', name: '合体期', needXiuwei: 28000000 },
-      { id: 'dacheng', name: '大乘期', needXiuwei: 40000000 },
-      { id: 'dujie', name: '渡劫期', needXiuwei: 60000000 },
-      { id: 'tianxian', name: '天仙', needXiuwei: 100000000 },
-      { id: 'xianzun', name: '仙尊', needXiuwei: 200000000 },
-      { id: 'xianhuang', name: '仙皇', needXiuwei: 500000000 }
+      // 更高境界 - 10层小境界
+      { id: 'lianxu1', name: '炼虚·一层', needXiuwei: 18000000 },
+      { id: 'lianxu2', name: '炼虚·二层', needXiuwei: 20000000 },
+      { id: 'lianxu3', name: '炼虚·三层', needXiuwei: 22200000 },
+      { id: 'lianxu4', name: '炼虚·四层', needXiuwei: 24600000 },
+      { id: 'lianxu5', name: '炼虚·五层', needXiuwei: 27200000 },
+      { id: 'lianxu6', name: '炼虚·六层', needXiuwei: 30000000 },
+      { id: 'lianxu7', name: '炼虚·七层', needXiuwei: 33000000 },
+      { id: 'lianxu8', name: '炼虚·八层', needXiuwei: 36200000 },
+      { id: 'lianxu9', name: '炼虚·九层', needXiuwei: 39600000 },
+      { id: 'lianxu10', name: '炼虚·十层', needXiuwei: 43200000 },
+      
+      { id: 'heti1', name: '合体·一层', needXiuwei: 50000000 },
+      { id: 'heti2', name: '合体·二层', needXiuwei: 55000000 },
+      { id: 'heti3', name: '合体·三层', needXiuwei: 60500000 },
+      { id: 'heti4', name: '合体·四层', needXiuwei: 66500000 },
+      { id: 'heti5', name: '合体·五层', needXiuwei: 73100000 },
+      { id: 'heti6', name: '合体·六层', needXiuwei: 80400000 },
+      { id: 'heti7', name: '合体·七层', needXiuwei: 88400000 },
+      { id: 'heti8', name: '合体·八层', needXiuwei: 97200000 },
+      { id: 'heti9', name: '合体·九层', needXiuwei: 106900000 },
+      { id: 'heti10', name: '合体·十层', needXiuwei: 117500000 },
+      
+      { id: 'dacheng1', name: '大乘·一层', needXiuwei: 140000000 },
+      { id: 'dacheng2', name: '大乘·二层', needXiuwei: 154000000 },
+      { id: 'dacheng3', name: '大乘·三层', needXiuwei: 169000000 },
+      { id: 'dacheng4', name: '大乘·四层', needXiuwei: 185000000 },
+      { id: 'dacheng5', name: '大乘·五层', needXiuwei: 203000000 },
+      { id: 'dacheng6', name: '大乘·六层', needXiuwei: 223000000 },
+      { id: 'dacheng7', name: '大乘·七层', needXiuwei: 245000000 },
+      { id: 'dacheng8', name: '大乘·八层', needXiuwei: 269000000 },
+      { id: 'dacheng9', name: '大乘·九层', needXiuwei: 295000000 },
+      { id: 'dacheng10', name: '大乘·十层', needXiuwei: 324000000 }
     ],
     realmIndex: 0,
 

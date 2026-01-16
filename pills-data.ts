@@ -623,28 +623,36 @@ export function generatePills(): Pill[] {
   basicPills.forEach((pill, index) => {
     pills.push({
       id: `pill-basic-${index + 1}`,
-      ...pill
+      ...pill,
+      unlocked: true,
+      owned: 0
     });
   });
 
   advancedPills.forEach((pill, index) => {
     pills.push({
       id: `pill-advanced-${index + 21}`,
-      ...pill
+      ...pill,
+      unlocked: pill.rarity === 'common',
+      owned: 0
     });
   });
 
   legendaryPills.forEach((pill, index) => {
     pills.push({
       id: `pill-legendary-${index + 41}`,
-      ...pill
+      ...pill,
+      unlocked: false,
+      owned: 0
     });
   });
 
   specialPills.forEach((pill, index) => {
     pills.push({
       id: `pill-special-${index + 51}`,
-      ...pill
+      ...pill,
+      unlocked: false,
+      owned: 0
     });
   });
 
